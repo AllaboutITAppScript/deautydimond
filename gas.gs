@@ -255,9 +255,11 @@ function processScheduledFlexBroadcast() {
   try {
     var cfg = getConfigPayload(), fs = cfg.flexScheduler || {};
     if (fs.enabled !== true || !fs.contents || !fs.altText) return { success: true, skipped: true, message: 'ยังไม่ได้เปิด Scheduler' };
-    var tz = Session.getScriptTimeZone() || 'Asia/Bangkok', now = new Date();
+    var tz = 'Asia/Bangkok', now = new Date();
     var dateKey = Utilities.formatDate(now, tz, 'yyyy-MM-dd'), timeKey = Utilities.formatDate(now, tz, 'HH:mm');
-    if (timeKey !== fs.time || !isConfiguredDrawDate_(dateKey)) return { success: true, skipped: true, message: 'ยังไม่ถึงวันหรือเวลาส่ง' };
+    var currentMinute = Number(timeKey.slice(0, 2)) * 60 + Number(timeKey.slice(3, 5));
+    var targetMinute = Number(String(fs.time).slice(0, 2)) * 60 + Number(String(fs.time).slice(3, 5));
+    if (currentMinute < targetMinute || !isConfiguredDrawDate_(dateKey)) return { success: true, skipped: true, message: 'ยังไม่ถึงวันหรือเวลาส่ง' };
     var props = PropertiesService.getScriptProperties(), sentKey = 'FLEX_BROADCAST_SENT_' + dateKey;
     if (props.getProperty(sentKey)) return { success: true, skipped: true, message: 'วันนี้ส่งไปแล้ว' };
     var result = broadcastFlex_(getLineToken_(), fs.altText, fs.contents);
