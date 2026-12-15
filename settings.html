@@ -376,9 +376,9 @@
             <div class="card shadow-sm mb-4">
                 <div class="card-header bg-success text-white"><span class="step-badge">5</span><i class="fab fa-line mr-2"></i>LINE Flex Message Broadcast Scheduler</div>
                 <div class="card-body">
-                    <p class="text-muted small">ส่ง Flex Message ไปยังผู้ติดตาม LINE OA ทุกคน อัตโนมัติในวันงวดปกติ (วันที่ 1 และ 16) และวันพิเศษที่เปิดงวด โดยใช้เวลาเดียวกันตามที่กำหนด วันพิเศษที่ปิดงวดจะไม่ส่ง</p>
+                    <p class="text-muted small">ส่ง Flex Message ไปยังผู้ติดตาม LINE OA ทุกคนในวันงวดปกติและวันพิเศษที่เปิดงวด โดยส่งตรงตามเวลาเปิดระบบของวันนั้น (งวดปกติใช้เวลาเปิดค่าเริ่มต้น / งวดพิเศษใช้เวลาเปิดที่กำหนด) วันที่ปิดงวดจะไม่ส่ง</p>
                     <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="flexEnabled"><label class="form-check-label font-weight-bold" for="flexEnabled">เปิดใช้งานการส่งอัตโนมัติ</label></div>
-                    <div class="form-group"><label class="font-weight-bold">เวลาส่ง (เวลาไทย)</label><input type="time" id="flexSendTime" class="form-control" value="08:00"></div>
+                    <div class="form-group"><label class="font-weight-bold">เวลาส่ง (เวลาไทย)</label><input type="text" class="form-control" value="อิงตามเวลาเปิดระบบอัตโนมัติ" readonly><small class="form-text text-muted">ไม่ต้องตั้งเวลาแยก ระบบจะอ่านเวลาเปิดของงวดนั้นจากการตั้งค่าเวลาเปิด-ปิดระบบ</small></div>
                     <div class="form-group"><label class="font-weight-bold">LINE Channel Access Token</label><input type="password" id="lineAccessToken" class="form-control" autocomplete="new-password" placeholder="วาง Long-lived Channel Access Token"><small class="form-text text-muted">เก็บใน Google Apps Script Script Properties และไม่ส่งกลับมาแสดงในหน้าเว็บ</small></div>
                     <div class="form-group"><label class="font-weight-bold">AltText</label><input type="text" id="flexAltText" class="form-control" maxlength="400" placeholder="ข้อความสำรองสำหรับผู้ใช้ที่ไม่รองรับ Flex Message"></div>
                     <div class="form-group"><label class="font-weight-bold">Flex Message JSON (เฉพาะ contents)</label><textarea id="flexJson" class="form-control font-monospace" rows="10" placeholder='{"type":"bubble","body":{"type":"box","layout":"vertical","contents":[{"type":"text","text":"สวัสดี"}]}}'></textarea><small class="form-text text-muted">ใส่ JSON object ของ contents เช่น bubble หรือ carousel ไม่ต้องใส่ type:flex และ altText</small></div>
@@ -584,7 +584,6 @@
             banners.forEach(function (u) { addBannerRow(u || ''); });
             var flex = (current && current.flexScheduler) || {};
             $('flexEnabled').checked = flex.enabled === true;
-            $('flexSendTime').value = flex.time || '08:00';
             $('flexAltText').value = flex.altText || '';
             $('flexJson').value = flex.contents ? JSON.stringify(flex.contents, null, 2) : '';
             $('lineAccessToken').value = '';
@@ -721,7 +720,7 @@
                 defaultClose: cfg.defaultClose,
                 overrides: cfg.overrides,
                 banners: cfg.banners,
-                flexScheduler: { enabled: $('flexEnabled').checked, time: $('flexSendTime').value || '08:00', altText: $('flexAltText').value.trim(), contents: parseFlexContents() },
+                flexScheduler: { enabled: $('flexEnabled').checked, altText: $('flexAltText').value.trim(), contents: parseFlexContents() },
                 lineAccessToken: $('lineAccessToken').value.trim()
             };
             var np = $('newPin').value.trim();
