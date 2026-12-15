@@ -4,9 +4,9 @@
 // อ่านการตั้งค่าจาก config.json + Google Apps Script (gasUrl) — เปิด/ปิดได้โดยไม่ต้องแก้ไฟล์นี้
 //   - manualOverride : null = อัตโนมัติตามตารางงวด / "open" = บังคับเปิด / "close" = บังคับปิด
 //   - defaultOpen / defaultClose : เวลาเปิด-ปิดของทุกงวด
-//   - overrides : รายการงวดที่ปรับพิเศษ (ปิดงวดนั้น หรือปรับเวลา)
+//   - overrides : รายการวันพิเศษ (ปิดงวด, ปรับเวลา หรือกำหนดวันงวดทดแทน)
 //
-// งวดล็อตเตอรี่รัฐบาลออกวันที่ 1 และ 16 ของทุกเดือน ระบบจะเปิด-ปิดอัตโนมัติทุกงวด ทุกปี
+// งวดปกติคือวันที่ 1 และ 16 ของทุกเดือน สามารถเพิ่มวันงวดพิเศษหรือเลื่อนวันได้จาก overrides
 // =====================================================================
 
 var config = null;       // null = ยังโหลด config ไม่เสร็จ
@@ -179,14 +179,32 @@ function combineHM(ds, hm) {
 	return new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10), t.h, t.m, 0);
 }
 
-// งวดล็อตเตอรี่รัฐบาลออกวันที่ 1 และ 16 ของทุกเดือน
-function isDrawDay(d) { return d.getDate() === 1 || d.getDate() === 16; }
+// ค้นหารายการ override ของวันที่ระบุ
+function getDrawOverride(ds) {
+	var list = (config && Array.isArray(config.overrides)) ? config.overrides : [];
+	for (var i = 0; i < list.length; i++) {
+		if (list[i] && list[i].date === ds) return list[i];
+	}
+	return null;
+}
 
-// หาวันงวดถัดไป (วันที่ 1 หรือ 16 ถัดจากวันที่กำหนด)
+// วันงวดปกติคือวันที่ 1 และ 16 ส่วนวันพิเศษที่เปิดใช้งานจะถือเป็นวันงวดด้วย
+// หากวันปกติถูกปิดด้วย enabled:false จะไม่นับเป็นวันงวด
+function isDrawDay(d) {
+	var ds = dateStr(d);
+	var ov = getDrawOverride(ds);
+	if (ov) return ov.enabled !== false;
+	return d.getDate() === 1 || d.getDate() === 16;
+}
+
+// หาวันงวดถัดไป โดยรวมวันงวดพิเศษและข้ามวันที่ถูกปิดไว้
 function nextDrawDay(from) {
-	var d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-	if (d.getDate() < 16) return new Date(d.getFullYear(), d.getMonth(), 16);
-	return new Date(d.getFullYear(), d.getMonth() + 1, 1);
+	var start = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+	for (var offset = 1; offset <= 62; offset++) {
+		var candidate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
+		if (isDrawDay(candidate)) return candidate;
+	}
+	return new Date(start.getFullYear(), start.getMonth() + 2, 1);
 }
 
 // จำนวนวันก่อนวันออกหวย (0 = วันงวด, 1 = พรุ่งนี้, 2 = มะรืนนี้)
@@ -230,17 +248,12 @@ function computeStatus(now) {
 			var nds = dateStr(nextDrawDay(now));
 			var nOpenStr = config.defaultOpen;
 			var nCloseStr = config.defaultClose;
-			for (var k = 0; k < config.overrides.length; k++) {
-				if (config.overrides[k].date === nds) {
-					var nov = config.overrides[k];
-					if (nov.enabled === false) {
-						// งวดถัดไปปิดพิเศษ → ยังคงแสดงข้อความปิด
-						return { status: 2, openTime: defOpen, closeTime: defClose };
-					}
-					if (nov.open) nOpenStr = nov.open;
-					if (nov.close) nCloseStr = nov.close;
-				}
+			var nov = getDrawOverride(nds);
+			if (nov && nov.enabled === false) {
+				return { status: 2, openTime: defOpen, closeTime: defClose };
 			}
+			if (nov && nov.open) nOpenStr = nov.open;
+			if (nov && nov.close) nCloseStr = nov.close;
 			var nOpen = combineHM(nds, nOpenStr);
 			if (now < nOpen) return { status: 0, timeEnd: nOpen, openTime: nOpenStr, closeTime: nCloseStr };
 			return { status: 2, openTime: nOpenStr, closeTime: nCloseStr };
@@ -249,10 +262,7 @@ function computeStatus(now) {
 		return { status: 2, openTime: defOpen, closeTime: defClose };
 	}
 	var ds = dateStr(now);
-	var ov = null;
-	for (var i = 0; i < config.overrides.length; i++) {
-		if (config.overrides[i].date === ds) { ov = config.overrides[i]; break; }
-	}
+	var ov = getDrawOverride(ds);
 	if (ov && ov.enabled === false) return { status: 2, openTime: defOpen, closeTime: defClose }; // งวดนี้ปิดพิเศษ
 
 	var openStr = (ov && ov.open) || config.defaultOpen;
