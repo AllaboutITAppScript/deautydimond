@@ -69,7 +69,7 @@ function doPost(e) {
       if (body.flexScheduler !== undefined) {
         var fs = body.flexScheduler || {};
         validateFlexScheduler_(fs);
-        cfg.flexScheduler = { enabled: fs.enabled === true, time: String(fs.time || '08:00'), altText: String(fs.altText || ''), contents: fs.contents || null };
+        cfg.flexScheduler = { enabled: fs.enabled === true, timeMode: 'systemOpen', altText: String(fs.altText || ''), contents: fs.contents || null };
       }
       var newLineToken = String(body.lineAccessToken || '').trim();
       if (newLineToken) PropertiesService.getScriptProperties().setProperty(LINE_TOKEN_PROP, newLineToken);
@@ -224,7 +224,7 @@ function json_(obj) {
 // LINE Flex Broadcast Scheduler: ส่งในวันงวดปกติและวันพิเศษที่เปิดเท่านั้น
 function validateFlexScheduler_(fs) {
   if (fs.enabled === true) {
-    if (!/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(String(fs.time || ''))) throw new Error('รูปแบบเวลาส่งไม่ถูกต้อง');
+    // เวลา Broadcast อ้างอิงเวลาเปิดระบบ (defaultOpen หรือ overrides[].open) เท่านั้น
     if (!String(fs.altText || '').trim()) throw new Error('กรุณาระบุ AltText');
     if (!fs.contents || (fs.contents.type !== 'bubble' && fs.contents.type !== 'carousel')) throw new Error('Flex JSON ต้องเป็น bubble หรือ carousel');
   }
@@ -250,6 +250,16 @@ function isConfiguredDrawDate_(dateStr) {
   var day = Number(dateStr.slice(8, 10));
   return day === 1 || day === 16;
 }
+function getConfiguredDrawInfo_(cfg, dateStr) {
+  var overrides = Array.isArray(cfg.overrides) ? cfg.overrides : [];
+  for (var i = 0; i < overrides.length; i++) {
+    if (overrides[i] && overrides[i].date === dateStr) {
+      return { enabled: overrides[i].enabled !== false, openTime: overrides[i].open || cfg.defaultOpen || '06:00' };
+    }
+  }
+  var day = Number(dateStr.slice(8, 10));
+  return { enabled: day === 1 || day === 16, openTime: cfg.defaultOpen || '06:00' };
+}
 function processScheduledFlexBroadcast() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) return { success: false, message: 'Scheduler กำลังทำงานอยู่' };
@@ -259,8 +269,11 @@ function processScheduledFlexBroadcast() {
     var tz = 'Asia/Bangkok', now = new Date();
     var dateKey = Utilities.formatDate(now, tz, 'yyyy-MM-dd'), timeKey = Utilities.formatDate(now, tz, 'HH:mm');
     var currentMinute = Number(timeKey.slice(0, 2)) * 60 + Number(timeKey.slice(3, 5));
-    var targetMinute = Number(String(fs.time).slice(0, 2)) * 60 + Number(String(fs.time).slice(3, 5));
-    if (currentMinute < targetMinute || !isConfiguredDrawDate_(dateKey)) return { success: true, skipped: true, message: 'ยังไม่ถึงวันหรือเวลาส่ง' };
+    var drawInfo = getConfiguredDrawInfo_(cfg, dateKey);
+    if (!drawInfo.enabled) return { success: true, skipped: true, message: 'วันนี้ปิดงวด จึงไม่ส่ง Broadcast' };
+    var openingTime = drawInfo.openTime || cfg.defaultOpen || '06:00';
+    var targetMinute = Number(String(openingTime).slice(0, 2)) * 60 + Number(String(openingTime).slice(3, 5));
+    if (currentMinute < targetMinute) return { success: true, skipped: true, message: 'ยังไม่ถึงเวลาเปิดระบบ ' + openingTime } ;
     var props = PropertiesService.getScriptProperties(), sentKey = 'FLEX_BROADCAST_SENT_' + dateKey;
     if (props.getProperty(sentKey)) return { success: true, skipped: true, message: 'วันนี้ส่งไปแล้ว' };
     var result = broadcastFlex_(getLineToken_(), fs.altText, fs.contents);
