@@ -70,16 +70,17 @@ function doPost(e) {
         var fs = body.flexScheduler || {};
         validateFlexScheduler_(fs);
         cfg.flexScheduler = { enabled: fs.enabled === true, time: String(fs.time || '08:00'), altText: String(fs.altText || ''), contents: fs.contents || null };
-        if (cfg.flexScheduler.enabled) installFlexTrigger_(); else removeFlexTriggers_();
       }
       var newLineToken = String(body.lineAccessToken || '').trim();
       if (newLineToken) PropertiesService.getScriptProperties().setProperty(LINE_TOKEN_PROP, newLineToken);
+      if (cfg.flexScheduler && cfg.flexScheduler.enabled && !getLineToken_()) throw new Error('กรุณากรอก LINE Channel Access Token ก่อนเปิด Scheduler');
       // เปลี่ยน PIN ถ้ากรอก PIN ใหม่ (อย่างน้อย 4 ตัว)
       var newPin = String(body.newPin || '').trim();
       if (newPin.length >= 4) {
         setPin_(newPin);
       }
       setConfig_(cfg);
+      if (cfg.flexScheduler) { if (cfg.flexScheduler.enabled) installFlexTrigger_(); else removeFlexTriggers_(); }
       var out = getConfigPayload();
       out.success = true;
       out.message = 'บันทึกสำเร็จ (ลง Google Sheet)';
