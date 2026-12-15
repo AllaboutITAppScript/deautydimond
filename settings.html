@@ -593,10 +593,11 @@
         // ---------- ตรวจสอบความถูกต้องของข้อมูล ----------
         function validateRows() {
             var problems = [];
+            var seenDates = {};
             document.querySelectorAll('#ovBody tr').forEach(function (tr) {
                 var date = tr.querySelector('.ov-date').value.trim();
                 if (!date) return;
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
                     problems.push('รูปแบบวันที่ "' + date + '" ไม่ถูกต้อง ต้องเป็น YYYY-MM-DD');
                     return;
                 }
@@ -606,7 +607,10 @@
                     problems.push('วันที่ "' + date + '" ไม่มีอยู่จริง');
                     return;
                 }
-                // อนุญาตวันพิเศษได้ทุกวันที่มีอยู่จริง ไม่จำกัดวันที่ 1 และ 16
+                if (seenDates[date]) {
+                    problems.push('วันที่ "' + date + '" ถูกกำหนดซ้ำ กรุณาเหลือเพียงหนึ่งแถว');
+                }
+                seenDates[date] = true;
             });
             return problems;
         }
