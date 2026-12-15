@@ -264,7 +264,7 @@
         <!-- หัวเรื่อง -->
         <div class="settings-hero text-center mb-4">
             <h3 class="font-weight-bold"><i class="fas fa-cogs mr-2"></i>หน้าตั้งค่าระบบทายหวย</h3>
-            <p class="mb-2">ตั้งเวลาเปิด-ปิดการทายหวยทุกงวด (วันที่ 1 และ 16 ของทุกเดือน) และจัดการแถบรูปโปรโมชั่นหน้าแรก</p>
+            <p class="mb-2">ตั้งเวลาเปิด-ปิดงวดปกติและกำหนดวันงวดพิเศษ/วันเลื่อนงวด พร้อมจัดการแถบรูปโปรโมชั่นหน้าแรก</p>
             <div>
                 <span class="badge badge-pill badge-info" id="configStatus">กำลังโหลดการตั้งค่าปัจจุบัน...</span>
             </div>
@@ -345,7 +345,7 @@
             <div class="card shadow-sm mb-4">
                 <div class="card-header"><span class="step-badge">3</span><i class="fas fa-exclamation-circle mr-2 text-warning"></i>งวดที่กำหนดพิเศษ (ยกเว้น)</div>
                 <div class="card-body">
-                    <p class="text-muted small mb-2">ใช้เฉพาะงวดที่ต้องการ <b>ปิดทั้งงวด</b> หรือ <b>ปรับเวลาต่างจากค่าเริ่มต้น</b> เช่น งวดที่วันออกจริงไม่ตรงกับวันที่ 1/16 หรือต้องการเลื่อนเวลา ระบบปกติไม่ต้องใส่แถวอะไรเลย</p>
+                    <p class="text-muted small mb-2">ใช้กำหนดวันยกเว้นได้ทุกวันที่ เช่น <b>เลื่อนงวด</b> ให้เพิ่มวันที่เดิมแล้วเอาเครื่องหมายถูกออก และเพิ่มวันที่ใหม่โดยทำเครื่องหมายถูกไว้ หรือใช้ปิดงวด/ปรับเวลาเฉพาะวันได้ตามต้องการ หากไม่กำหนดอะไร ระบบยังใช้วันที่ 1 และ 16 ตามปกติ</p>
                     <table class="table table-sm table-bordered mb-2 ov-table">
                         <thead class="thead-light">
                             <tr>
@@ -593,10 +593,11 @@
         // ---------- ตรวจสอบความถูกต้องของข้อมูล ----------
         function validateRows() {
             var problems = [];
+            var seenDates = {};
             document.querySelectorAll('#ovBody tr').forEach(function (tr) {
                 var date = tr.querySelector('.ov-date').value.trim();
                 if (!date) return;
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
                     problems.push('รูปแบบวันที่ "' + date + '" ไม่ถูกต้อง ต้องเป็น YYYY-MM-DD');
                     return;
                 }
@@ -606,9 +607,10 @@
                     problems.push('วันที่ "' + date + '" ไม่มีอยู่จริง');
                     return;
                 }
-                if (d.getDate() !== 1 && d.getDate() !== 16) {
-                    problems.push('วันที่ "' + date + '" ไม่ใช่วันออกหวย (ควรเป็นวันที่ 1 หรือ 16 ของเดือน)');
+                if (seenDates[date]) {
+                    problems.push('วันที่ "' + date + '" ถูกกำหนดซ้ำ กรุณาเหลือเพียงหนึ่งแถว');
                 }
+                seenDates[date] = true;
             });
             return problems;
         }
