@@ -37,11 +37,6 @@ function doGet(e) {
     if (action === 'getConfig') {
       return json_(getConfigPayload());
     }
-    if (action === 'runFlexScheduler') return json_(processScheduledFlexBroadcast());
-    if (action === 'sendFlexNow') {
-      if (String(body.pin || '') !== getPin()) return json_({ success: false, message: 'รหัสผ่านไม่ถูกต้อง' });
-      return json_(broadcastFlex_(String(body.lineAccessToken || '').trim() || getLineToken_(), body.altText, body.contents));
-    }
     return json_({ success: false, message: 'ไม่รู้จัก action: ' + action });
   } catch (err) {
     // ไม่ให้ค้าง/error เงียบ — คืน JSON พร้อมข้อความเสมอ
@@ -53,6 +48,10 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
     var action = body.action || 'saveConfig';
+    if (action === 'sendFlexNow') {
+      if (String(body.pin || '') !== getPin()) return json_({ success: false, message: 'รหัสผ่านไม่ถูกต้อง' });
+      return json_(broadcastFlex_(String(body.lineAccessToken || '').trim() || getLineToken_(), body.altText, body.contents));
+    }
     if (action === 'saveConfig') {
       var enteredPin = String(body.pin || '');
       if (enteredPin !== getPin()) {
