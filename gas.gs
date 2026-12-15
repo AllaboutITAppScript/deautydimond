@@ -28,12 +28,19 @@
 var CONFIG_SHEET = 'LotteryConfig';
 var PROP_SHEET_ID = 'LOTTERY_SHEET_ID';
 var DEFAULT_PIN = '1234';
+var LINE_TOKEN_PROP = 'LINE_BROADCAST_CHANNEL_ACCESS_TOKEN';
+var FLEX_TRIGGER_HANDLER = 'processScheduledFlexBroadcast';
 
 function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) || 'getConfig';
     if (action === 'getConfig') {
       return json_(getConfigPayload());
+    }
+    if (action === 'runFlexScheduler') return json_(processScheduledFlexBroadcast());
+    if (action === 'sendFlexNow') {
+      if (String(body.pin || '') !== getPin()) return json_({ success: false, message: 'รหัสผ่านไม่ถูกต้อง' });
+      return json_(broadcastFlex_(String(body.lineAccessToken || '').trim() || getLineToken_(), body.altText, body.contents));
     }
     return json_({ success: false, message: 'ไม่รู้จัก action: ' + action });
   } catch (err) {
@@ -60,6 +67,14 @@ function doPost(e) {
       // เก็บค่าเดิมไว้ ถ้า client ไม่ส่งฟิลด์นั้นมา (กันบันทึกทับลบข้อมูลทิ้ง)
       if (body.overrides !== undefined) cfg.overrides = Array.isArray(body.overrides) ? body.overrides : [];
       if (body.banners !== undefined) cfg.banners = Array.isArray(body.banners) ? body.banners : [];
+      if (body.flexScheduler !== undefined) {
+        var fs = body.flexScheduler || {};
+        validateFlexScheduler_(fs);
+        cfg.flexScheduler = { enabled: fs.enabled === true, time: String(fs.time || '08:00'), altText: String(fs.altText || ''), contents: fs.contents || null };
+        if (cfg.flexScheduler.enabled) installFlexTrigger_(); else removeFlexTriggers_();
+      }
+      var newLineToken = String(body.lineAccessToken || '').trim();
+      if (newLineToken) PropertiesService.getScriptProperties().setProperty(LINE_TOKEN_PROP, newLineToken);
       // เปลี่ยน PIN ถ้ากรอก PIN ใหม่ (อย่างน้อย 4 ตัว)
       var newPin = String(body.newPin || '').trim();
       if (newPin.length >= 4) {
@@ -186,6 +201,7 @@ function getConfigPayload() {
   }
   // ส่ง SHA-256 ของ PIN ให้หน้าเว็บใช้ตรวจก่อนเปิดหน้าตั้งค่า
   cfg.adminPinHash = sha256Hex(getPin());
+  cfg.lineTokenConfigured = !!getLineToken_();
   return cfg;
 }
 
@@ -202,4 +218,65 @@ function sha256Hex(str) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+// LINE Flex Broadcast Scheduler: ส่งในวันงวดปกติและวันพิเศษที่เปิดเท่านั้น
+function validateFlexScheduler_(fs) {
+  if (fs.enabled === true) {
+    if (!/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(String(fs.time || ''))) throw new Error('รูปแบบเวลาส่งไม่ถูกต้อง');
+    if (!String(fs.altText || '').trim()) throw new Error('กรุณาระบุ AltText');
+    if (!fs.contents || (fs.contents.type !== 'bubble' && fs.contents.type !== 'carousel')) throw new Error('Flex JSON ต้องเป็น bubble หรือ carousel');
+  }
+}
+function getLineToken_() {
+  return PropertiesService.getScriptProperties().getProperty(LINE_TOKEN_PROP) || '';
+}
+function installFlexTrigger_() {
+  removeFlexTriggers_();
+  ScriptApp.newTrigger(FLEX_TRIGGER_HANDLER).timeBased().everyMinutes(1).create();
+}
+function removeFlexTriggers_() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === FLEX_TRIGGER_HANDLER) ScriptApp.deleteTrigger(t);
+  });
+}
+function isConfiguredDrawDate_(dateStr) {
+  var cfg = getConfigPayload();
+  var overrides = Array.isArray(cfg.overrides) ? cfg.overrides : [];
+  for (var i = 0; i < overrides.length; i++) {
+    if (overrides[i] && overrides[i].date === dateStr) return overrides[i].enabled !== false;
+  }
+  var day = Number(dateStr.slice(8, 10));
+  return day === 1 || day === 16;
+}
+function processScheduledFlexBroadcast() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { success: false, message: 'Scheduler กำลังทำงานอยู่' };
+  try {
+    var cfg = getConfigPayload(), fs = cfg.flexScheduler || {};
+    if (fs.enabled !== true || !fs.contents || !fs.altText) return { success: true, skipped: true, message: 'ยังไม่ได้เปิด Scheduler' };
+    var tz = Session.getScriptTimeZone() || 'Asia/Bangkok', now = new Date();
+    var dateKey = Utilities.formatDate(now, tz, 'yyyy-MM-dd'), timeKey = Utilities.formatDate(now, tz, 'HH:mm');
+    if (timeKey !== fs.time || !isConfiguredDrawDate_(dateKey)) return { success: true, skipped: true, message: 'ยังไม่ถึงวันหรือเวลาส่ง' };
+    var props = PropertiesService.getScriptProperties(), sentKey = 'FLEX_BROADCAST_SENT_' + dateKey;
+    if (props.getProperty(sentKey)) return { success: true, skipped: true, message: 'วันนี้ส่งไปแล้ว' };
+    var result = broadcastFlex_(getLineToken_(), fs.altText, fs.contents);
+    if (result.success) props.setProperty(sentKey, new Date().toISOString());
+    return result;
+  } finally { lock.releaseLock(); }
+}
+function broadcastFlex_(token, altText, contents) {
+  if (!token) return { success: false, message: 'ไม่พบ Channel Access Token กรุณาบันทึกการตั้งค่า' };
+  if (!altText || String(altText).length > 400) return { success: false, message: 'AltText ต้องมีความยาว 1-400 ตัวอักษร' };
+  if (!contents || (contents.type !== 'bubble' && contents.type !== 'carousel')) return { success: false, message: 'Flex contents ไม่ถูกต้อง' };
+  var response = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/broadcast', {
+    method: 'post', contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({ messages: [{ type: 'flex', altText: String(altText), contents: contents }] }),
+    muteHttpExceptions: true
+  });
+  var code = response.getResponseCode(), body = response.getContentText();
+  if (code >= 200 && code < 300) return { success: true, message: 'ส่ง Broadcast สำเร็จ', sentAt: new Date().toISOString() };
+  return { success: false, message: 'LINE API ตอบกลับ HTTP ' + code + ': ' + body };
 }
