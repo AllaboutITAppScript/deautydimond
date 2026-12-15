@@ -597,7 +597,7 @@
             document.querySelectorAll('#ovBody tr').forEach(function (tr) {
                 var date = tr.querySelector('.ov-date').value.trim();
                 if (!date) return;
-                if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
                     problems.push('รูปแบบวันที่ "' + date + '" ไม่ถูกต้อง ต้องเป็น YYYY-MM-DD');
                     return;
                 }
